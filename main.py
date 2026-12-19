@@ -8,6 +8,10 @@ Usage:
 """
 import sys
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from kamehameha.app import run
 from kamehameha.config import parse_args
 

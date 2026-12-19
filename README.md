@@ -59,6 +59,25 @@ python main.py --debug         # show live gesture-detection diagnostics
 | `C` | Clear active beam |
 | `Q` / `Esc` | Quit |
 
+Pass `--no-voice` to disable the character voice lines.
+
+## Voice dialogue (ElevenLabs)
+
+The warrior calls out original lines when you start charging, reach full
+power, fire the beam, and after a victory — synthesized with ElevenLabs
+during setup and cached as MP3s in `kamehameha/voice/`, so playback is
+instant and works offline.
+
+Requires `ELEVENLABS_API_KEY` in `.env` (written by
+`npx @elevenlabs/cli onboard init`) only when (re)generating audio. To
+regenerate or add lines, edit `LINES` in `kamehameha/dialogue.py` and run:
+
+```bash
+python -m kamehameha.dialogue
+```
+
+Override the voice with `ELEVENLABS_VOICE_ID` in `.env`.
+
 ## Gestures
 
 See [GESTURE_GUIDE.md](GESTURE_GUIDE.md) for the full guide. In short:
@@ -102,6 +121,8 @@ kamehameha/
   particles.py           NumPy particle pool (additive rendering)
   effects.py             EnergySphere, BeamBlast, Cinematic
   app.py                 camera loop, compositing, HUD, demo mode
+  dialogue.py            ElevenLabs voice lines + local playback
+  voice/                 pre-generated dialogue MP3s
 models/hand_landmarker.task
 screenshots/             sample captures
 ```

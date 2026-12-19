@@ -46,6 +46,9 @@ class Config:
     max_particles: int = 900
     debug: bool = False
 
+    # Voice dialogue (ElevenLabs TTS, pre-generated wav files)
+    voice: bool = True
+
     # Modes
     demo: bool = False          # synthetic demo (no camera / no hands needed)
     screenshot: str | None = None      # output path for a demo-mode screenshot
@@ -65,6 +68,8 @@ def parse_args(argv: list[str] | None = None) -> Config:
     p.add_argument("--screenshot-time", type=float, default=2.6,
                    help="demo mode: simulated second to capture (default 2.6 = mid-charge)")
     p.add_argument("--debug", action="store_true")
+    p.add_argument("--no-voice", action="store_true",
+                   help="disable character voice lines")
     args = p.parse_args(argv)
 
     cfg = Config(
@@ -77,5 +82,6 @@ def parse_args(argv: list[str] | None = None) -> Config:
         screenshot=args.screenshot,
         screenshot_time=args.screenshot_time,
         debug=args.debug,
+        voice=not args.no_voice,
     )
     return cfg

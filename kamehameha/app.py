@@ -2,21 +2,23 @@
 from __future__ import annotations
 
 import os
+import random
 import time
 
 import cv2
 import numpy as np
 
 from .config import Config
+from .dialogue import Dialogue
 from .effects import BeamBlast, Cinematic, EnergySphere
-from .gestures import CHARGING, GestureEngine, GestureOutput, IDLE
+from .gestures import CHARGING, COOLDOWN, GestureEngine, GestureOutput, IDLE
 from .tracker import HandTracker
 
 WINDOW = "KAMEHAMEHA"
 
 
 def _put_hud(frame: np.ndarray, out: GestureOutput, cfg: Config,
-             fps: float, manual_hint: bool) -> None:
+             fps: float, manual_hint: bool, voice_line: str = "") -> None:
     h, w = frame.shape[:2]
     # state label
     state_col = {IDLE: (200, 200, 200), CHARGING: (255, 200, 60),
@@ -38,6 +40,18 @@ def _put_hud(frame: np.ndarray, out: GestureOutput, cfg: Config,
         cv2.rectangle(frame, (bx, by), (bx + bw, by + 16), (120, 120, 120), 1)
         cv2.putText(frame, "CHARGING", (bx, by - 8),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, col, 1, cv2.LINE_AA)
+
+    # spoken dialogue subtitle
+    if voice_line:
+        tw = cv2.getTextSize(voice_line, cv2.FONT_HERSHEY_SIMPLEX, 0.7, 2,
+                             cv2.LINE_AA)[0][0]
+        tx = (w - tw) // 2
+        ty = h - 90
+        cv2.putText(frame, voice_line, (tx + 2, ty + 2),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 4, cv2.LINE_AA)
+        cv2.putText(frame, voice_line, (tx, ty),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (120, 220, 255), 2,
+                    cv2.LINE_AA)
 
     # hints
     hint = "palms together = charge | push fwd / spread = release | SPACE = fire | Q = quit"
@@ -165,6 +179,7 @@ def run(cfg: Config) -> None:
                      duration=cfg.beam_duration)
     cine = Cinematic()
     engine = GestureEngine(cfg)
+    dialogue = Dialogue(enabled=cfg.voice)
 
     demo = DemoSource(cfg) if cfg.demo else None
     tracker = None if cfg.demo else HandTracker(max_hands=cfg.max_hands,
@@ -186,6 +201,9 @@ def run(cfg: Config) -> None:
     screenshot_saved = False
     frame_idx = 0
     last_hands: list = []
+    prev_state = IDLE
+    charge_full_said = False
+    released_recently = False
 
     try:
         while True:
@@ -246,9 +264,27 @@ def run(cfg: Config) -> None:
                           f"intensity={out.intensity:.2f}")
                 beam.fire(out.center, max(0.35, out.intensity), frame_wh)
                 cine.trigger(max(0.4, out.intensity))
+                dialogue.say_release(max(out.intensity, 0.35))
+                released_recently = True
                 sphere.intensity = 0.0
                 sphere.orbiters.clear()
                 sphere.arcs.clear()
+
+            # ---- dialogue triggers ------------------------------------------
+            if dialogue.enabled:
+                if out.state == CHARGING and prev_state != CHARGING:
+                    dialogue.say("charge_start")
+                    charge_full_said = False
+                elif (out.state == CHARGING and not charge_full_said
+                      and out.charge_level >= 0.98):
+                    dialogue.say("charge_full")
+                    charge_full_said = True
+                elif (out.state == IDLE and prev_state == COOLDOWN
+                      and released_recently):
+                    if random.random() < 0.6:
+                        dialogue.say("victory")
+                    released_recently = False
+                prev_state = out.state
 
             # ---- update effects ----------------------------------------------
             if out.state == CHARGING:
@@ -275,7 +311,7 @@ def run(cfg: Config) -> None:
                                       borderMode=cv2.BORDER_REPLICATE)
 
             prev_frame = comp.copy()
-            _put_hud(comp, out, cfg, fps, manual_fire)
+            _put_hud(comp, out, cfg, fps, manual_fire, dialogue.update_hud_text())
 
             # ---- output -------------------------------------------------------
             if cfg.screenshot and not screenshot_saved and demo is not None \
@@ -301,4 +337,5 @@ def run(cfg: Config) -> None:
             cap.release()
         if tracker is not None:
             tracker.close()
+        dialogue.close()
         cv2.destroyAllWindows()
